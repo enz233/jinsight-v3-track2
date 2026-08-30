@@ -1,0 +1,1 @@
+train samples: 15840 (99 seq x 160 bins) | params: 7.77M | bs=8 | frame_dir=/home/enz/EV-UAV-frames

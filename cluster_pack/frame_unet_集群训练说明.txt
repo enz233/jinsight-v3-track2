@@ -1,0 +1,36 @@
+=== frame_unet 集群训练(帧+U-Net,目标冲 0.92+) ===
+
+本地 RTX 5060 base=32 epoch2 已 0.886(IoU 0.868),集群 A100 上大模型 base=128 冲 0.92+。
+
+【工作空间】/public/home/gaojie007/tep_26summer_/  (下记为 <WS>)
+
+【上传内容】
+  frame_unet/        U-Net 代码(frame_dataset.py unet.py train_frame.py eval_frame.py frame_submit.py preprocess_frames.py random_check.py)
+  EV-UAV-dataset/    数据 train/(99) + val/(24)
+
+【环境】Web 表单选 pytorch1.13-py3.8-cuda11.8。frame_unet 纯 PyTorch,不需要 spconv/HAIS/wheels。
+
+【步骤1:预处理】(生成 .npy 帧,约2分钟)
+  Python代码路径: <WS>/frame_unet/preprocess_frames.py
+  Python参数:     --root <WS>/EV-UAV-dataset --out <WS>/EV-UAV-frames
+  Worker: 1
+
+【步骤2:训练】(大模型 base=128,30 epoch,A100 约15分钟)
+  Python代码路径: <WS>/frame_unet/train_frame.py
+  Python参数:     --root <WS>/EV-UAV-dataset --frame_dir <WS>/EV-UAV-frames --save_dir <WS>/model --epochs 30 --batch_size 16 --base 128 --workers 4
+  Worker: 1
+
+【步骤3:回传权重】
+  把 <WS>/model/unet_latest.pt 传回本地 Windows 项目目录,用 frame_submit.py 生成提交 zip:
+    python frame_submit.py --model_path <回传的unet_latest.pt> --thresh 0.5
+  然后打包 val-pred-unet/*.txt 为 zip 提交 Codabench。
+
+【可选:评测】(在集群上先看 IoU)
+  Python代码路径: <WS>/frame_unet/eval_frame.py
+  Python参数:     --model_path <WS>/model/unet_latest.pt --root <WS>/EV-UAV-dataset
+
+【说明】
+- base=128 大模型(A100 40GB 够),本地 base=32 受 8GB 限制
+- 预处理生成 float16 帧 + bool 标签 .npy,训练读 .npy 快(GPU 满载)
+- 纯 2D U-Net,无 spconv/HAIS 编译,集群 py3.8 直接跑
+- random_check.py 可验证评测无标签泄漏(随机权重 IoU 应=0)

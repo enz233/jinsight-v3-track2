@@ -1,0 +1,24 @@
+# ── 数据(不可再生/可由原始数据重建,不入库)──
+训练集、验证集/
+测试集/
+测试集.zip
+test_dl/
+cluster_pack/EV-UAV-dataset/
+EV-UAV-frames/
+EV-UAV-frames-dr15/
+EV-UAV-frames-dr30/
+
+# ── 老权重(8月初旧模型,本地磁盘已有副本;最终权重从集群下载到 上交备份/weights/)──
+weights_backup/
+archive/weights/
+archive/submissions/
+
+# ── 编译/缓存 ──
+__pycache__/
+*.pyc
+*.so
+EV-UAV/lib/hais_ops/build/
+EV-UAV-main/lib/hais_ops/build/
+
+# ── 解压中间产物(与对应 zip 冗余)──
+test-pred-swa-tta-tf/

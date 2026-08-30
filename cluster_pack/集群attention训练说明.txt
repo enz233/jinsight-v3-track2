@@ -1,0 +1,55 @@
+=== 集群训练:U-Net + Attention Gate(方向7) ===
+
+【目的】
+在 4 条 skip connection 上加 Attention Gate(decoder 特征门控 encoder 特征,
+聚焦目标、抑制背景),目标提 IoU(base32 ep40 IoU=0.903,目标 0.91+)。
+
+【改动】(相对上次集群包)
+  unet.py        新增 AttnGate 类 + UNet(attention=True) 开关
+  train_frame.py 新增 --attention 参数
+  eval/submit    新增 --attention 参数(加载 attention 权重必须带)
+
+【上传】(本地 Windows 执行,只需覆盖 2 个文件)
+  scp frame_unet/unet.py frame_unet/train_frame.py \
+      gaojie007@192.168.126.81:/public/home/gaojie007/tep_26summer_/frame_unet/
+
+【环境】pytorch1.13-py3.8-cuda11.8(web 表单或 SSH 均可用,frame_unet 纯 PyTorch)
+
+【步骤1:预处理帧】(若 EV-UAV-frames 已存在可跳过)
+  python frame_unet/preprocess_frames.py \
+    --root <WS>/EV-UAV-dataset --out <WS>/EV-UAV-frames
+
+【步骤2:训练 base128+attention】(A100,~15 分钟;每4轮存权重,便于选优)
+  SSH 登录后:
+  cd /public/home/gaojie007/tep_26summer_/
+  nohup python frame_unet/train_frame.py \
+    --root <WS>/EV-UAV-dataset --frame_dir <WS>/EV-UAV-frames \
+    --save_dir <WS>/output_attn --epochs 20 --batch_size 16 --base 128 \
+    --attention --workers 4 --save_every 4 \
+    > train_attn.log 2>&1 &
+  tail -f train_attn.log
+
+  <WS> = /public/home/gaojie007/tep_26summer_
+
+【步骤3:回传权重 + 本地评测】
+  把 output_attn/unet_ep4/8/12/16/20.pt 都传回 Windows:
+  scp gaojie007@192.168.126.81:/public/home/gaojie007/tep_26summer_/output_attn/*.pt \
+      /mnt/c/Users/25623/Desktop/summer-compition/weights_backup/
+
+  本地(WSL)批量评测,选出最优轮次:
+  cd /mnt/c/Users/25623/Desktop/summer-compition/frame_unet
+  python eval_multi.py --root /home/enz/EV-UAV-dataset \
+      --base 128 --attention \
+      --ckpt_dir /mnt/c/Users/25623/Desktop/summer-compition/weights_backup \
+      --patterns unet_ep4.pt unet_ep8.pt unet_ep12.pt unet_ep16.pt unet_ep20.pt
+
+  !!! 评测 attention 权重必须加 --attention,否则缺 attn 键加载失败 !!!
+
+【对比基准】base128 无attention ep16:本地 Score 0.9424(IoU 0.903)。
+   attention 版本目标:同轮次 IoU > 0.903 且 Score > 0.9424。
+
+【注意】
+- 老权重(unet_ep40.pt 等无 attention)加载时不要加 --attention,默认兼容
+- attention 参数增量极小(base32 +0.09M),显存/速度影响可忽略
+- base128 之前 30 轮过拟合(0.898 < ep16 0.908),attention 同样要选最优轮次,
+  所以用 save_every=4 存多个 checkpoint
