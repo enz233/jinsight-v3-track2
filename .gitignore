@@ -22,3 +22,4 @@ EV-UAV-main/lib/hais_ops/build/
 
 # ── 解压中间产物(与对应 zip 冗余)──
 test-pred-swa-tta-tf/
+EV-UAV/
