@@ -26,5 +26,5 @@ python frame_unet/eval_endgame.py \
     --threshs 0.10 \
     --modes orig h v hv pol ph pv phv \
     --temporal_fill \
-    --iso_confs 0.25 \
+    --iso_confs 0.00 0.15 0.25 0.35 \
     --drop_rates 0.00 0.15 0.20 0.40
