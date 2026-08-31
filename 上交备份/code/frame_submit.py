@@ -89,6 +89,15 @@ def main(args):
     sd_avg = {k: v / len(files) for k, v in sd_sum.items()}
     m.load_state_dict(sd_avg)
     print('loaded', ' + '.join(files), flush=True)
+    # 输出空间集成(--ensemble_path): 跨 seed 权重级平均会死(不同盆地, 224865 实证),
+    # 正确合并独立模型 = 各自前向, 概率图平均(与 TTA 同级)。每成员可单独是 SWA 或单权重。
+    ens_files = [f.strip() for f in args.ensemble_path.split(',')] if args.ensemble_path else []
+    ens_models = []
+    for f in ens_files:
+        em = UNet(in_ch, args.base, attention=args.attention).to(device).eval()
+        em.load_state_dict(torch.load(f, map_location=device))
+        ens_models.append(em)
+        print('ensemble member loaded', f, flush=True)
     data_root = os.path.join(args.root, args.split)
     files = sorted([f for f in os.listdir(data_root) if f.endswith('.npz')])
     os.makedirs(args.out_dir, exist_ok=True)
@@ -134,22 +143,23 @@ def main(args):
                 else:
                     chunk = torch.from_numpy(frames[i:hi]).to(device)
                 p_acc = torch.zeros(hi - i, H, W, device=device)
-                for mset in mode_sets:
-                    xx = chunk
-                    if 'pol' in mset:
-                        B, C, Hh, Ww = xx.shape
-                        xx = xx.view(B, C // 2, 2, Hh, Ww).flip(dims=[2]).reshape(B, C, Hh, Ww)
-                    if 'h' in mset:
-                        xx = torch.flip(xx, dims=[3])
-                    if 'v' in mset:
-                        xx = torch.flip(xx, dims=[2])
-                    prob = torch.sigmoid(m(xx)[:, 0])   # [B,H,W]
-                    if 'h' in mset:
-                        prob = torch.flip(prob, dims=[2])
-                    if 'v' in mset:
-                        prob = torch.flip(prob, dims=[1])
-                    p_acc += prob
-                probs[i:hi] = (p_acc / n_modes).cpu().numpy()
+                for mm in [m] + ens_models:      # 输出空间集成: (成员 x TTA模式) 全平均
+                    for mset in mode_sets:
+                        xx = chunk
+                        if 'pol' in mset:
+                            B, C, Hh, Ww = xx.shape
+                            xx = xx.view(B, C // 2, 2, Hh, Ww).flip(dims=[2]).reshape(B, C, Hh, Ww)
+                        if 'h' in mset:
+                            xx = torch.flip(xx, dims=[3])
+                        if 'v' in mset:
+                            xx = torch.flip(xx, dims=[2])
+                        prob = torch.sigmoid(mm(xx)[:, 0])   # [B,H,W]
+                        if 'h' in mset:
+                            prob = torch.flip(prob, dims=[2])
+                        if 'v' in mset:
+                            prob = torch.flip(prob, dims=[1])
+                        p_acc += prob
+                probs[i:hi] = (p_acc / ((1 + len(ens_models)) * n_modes)).cpu().numpy()
         if args.temporal_fill:
             probs = temporal_fill(probs, args.tf_conf)
         if args.iso_conf > 0:
@@ -184,6 +194,9 @@ if __name__ == '__main__':
                    help='时序填充邻居置信度(默认 0.5, 同 frame_postprocess)')
     p.add_argument('--tta', action='store_true',
                    help='TTA: 8 模式(h/v/pol)概率平均, 同 eval_endgame; 需先过 val Est 判定')
+    p.add_argument('--ensemble_path', default='',
+                   help='输出空间集成: 逗号分隔额外权重, 各自独立前向, 概率与主模型一起'
+                        '(成员 x TTA模式)全平均。跨 seed 权重级 SWA 会死(224865), 集成必须在概率空间')
     p.add_argument('--iso_conf', type=float, default=0.0,
                    help='时序孤立抑制置信门槛(0=关闭): 孤立单帧且概率<此值的检测抹掉, 砍 Fa')
     p.add_argument('--iso_thresh', type=float, default=0.10,

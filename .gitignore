@@ -12,6 +12,8 @@ EV-UAV-frames-dr30/
 weights_backup/
 archive/weights/
 archive/submissions/
+# ── 上交权重(4GB, 从集群下载到上交备份/weights/, 不入库)──
+上交备份/weights/
 
 # ── 编译/缓存 ──
 __pycache__/
